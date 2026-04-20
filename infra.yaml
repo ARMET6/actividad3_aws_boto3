@@ -1,0 +1,282 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Infraestructura de Red - Ambientes Desarrollo y Produccion
+
+Parameters:
+  Matricula:
+    Type: String
+    Default: "03050102"
+    Description: "Mi matrícula de la universidad"
+
+Resources:
+
+  # ─────────────────────────────────────────
+  # VPC DESARROLLO
+  # ─────────────────────────────────────────
+
+  VPCDesarrollo:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub vpc-dev-${Matricula}
+
+  InternetGatewayDev:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub igw-dev-${Matricula}
+
+  VPCIGWAttachmentDev:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPCDesarrollo
+      InternetGatewayId: !Ref InternetGatewayDev
+
+  SubnetPublicDev:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPCDesarrollo
+      CidrBlock: 10.0.1.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub subnet-public-dev-${Matricula}
+
+  SubnetPrivateDev:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPCDesarrollo
+      CidrBlock: 10.0.2.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub subnet-private-dev-${Matricula}
+
+  TablaRutaPublicDev:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPCDesarrollo
+      Tags:
+        - Key: Name
+          Value: !Sub rt-dev-public-${Matricula}
+
+  RutaInternetDev:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref TablaRutaPublicDev
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGatewayDev
+
+  AsociacionSubredPublicaDev:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetPublicDev
+      RouteTableId: !Ref TablaRutaPublicDev
+
+  SGPublicoDev:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permitir SSH desde cualquier lugar
+      VpcId: !Ref VPCDesarrollo
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub sg-dev-public-${Matricula}
+
+  SGPrivadoDev:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permitir SSH solo desde el SG Publico
+      VpcId: !Ref VPCDesarrollo
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref SGPublicoDev
+      Tags:
+        - Key: Name
+          Value: !Sub sg-dev-private-${Matricula} 
+
+  EC2AdminDev:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      ImageId: ami-0440d3b780d96b29d
+      KeyName: vockey
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: "0"
+          SubnetId: !Ref SubnetPublicDev
+          GroupSet:
+            - !Ref SGPublicoDev
+      Tags:
+        - Key: Name
+          Value: !Sub dev-admin-${Matricula}
+        - Key: Environment       
+          Value: Development
+        - Key: Owner
+          Value: !Ref Matricula
+
+  EC2AppDev:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      ImageId: ami-0440d3b780d96b29d
+      KeyName: vockey
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: false
+          DeviceIndex: "0"
+          SubnetId: !Ref SubnetPrivateDev
+          GroupSet:
+            - !Ref SGPrivadoDev
+      Tags:
+        - Key: Name
+          Value: !Sub dev-app-${Matricula}
+        - Key: Environment        
+          Value: Development
+        - Key: Owner
+          Value: !Ref Matricula
+
+  # ─────────────────────────────────────────
+  # VPC PRODUCCIÓN
+  # ─────────────────────────────────────────
+
+  VPCProduccion:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub vpc-prod-${Matricula}
+
+  InternetGatewayProd:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub igw-prod-${Matricula}
+
+  VPCIGWAttachmentProd:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPCProduccion
+      InternetGatewayId: !Ref InternetGatewayProd
+
+  SubnetPublicProd:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPCProduccion
+      CidrBlock: 10.1.1.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub subnet-public-prod-${Matricula}
+
+  SubnetPrivateProd:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPCProduccion
+      CidrBlock: 10.1.2.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub subnet-private-prod-${Matricula}
+
+  TablaRutaPublicProd:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPCProduccion
+      Tags:
+        - Key: Name
+          Value: !Sub rt-prod-public-${Matricula}
+
+  RutaInternetProd:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref TablaRutaPublicProd
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGatewayProd
+
+  AsociacionSubredPublicaProd:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetPublicProd
+      RouteTableId: !Ref TablaRutaPublicProd
+
+  SGPublicoProd:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permitir SSH desde cualquier lugar
+      VpcId: !Ref VPCProduccion
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub sg-prod-public-${Matricula}
+
+  SGPrivadoProd:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permitir SSH solo desde el SG Publico
+      VpcId: !Ref VPCProduccion
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref SGPublicoProd
+      Tags:
+        - Key: Name
+          Value: !Sub sg-prod-private-${Matricula}  
+
+  EC2AdminProd:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      ImageId: ami-0440d3b780d96b29d
+      KeyName: vockey
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: "0"
+          SubnetId: !Ref SubnetPublicProd
+          GroupSet:
+            - !Ref SGPublicoProd
+      Tags:
+        - Key: Name
+          Value: !Sub prod-admin-${Matricula}
+        - Key: Environment        
+          Value: Production
+        - Key: Owner
+          Value: !Ref Matricula
+
+  EC2AppProd:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      ImageId: ami-0440d3b780d96b29d
+      KeyName: vockey
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: false
+          DeviceIndex: "0"
+          SubnetId: !Ref SubnetPrivateProd
+          GroupSet:
+            - !Ref SGPrivadoProd
+      Tags:
+        - Key: Name
+          Value: !Sub prod-app-${Matricula}
+        - Key: Environment        
+          Value: Production
+        - Key: Owner
+          Value: !Ref Matricula
